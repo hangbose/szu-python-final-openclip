@@ -1,0 +1,17 @@
+__pycache__/
+.full_gallery/
+
+# Course assets and local report
+/openclip.npz
+/data.csv
+/demo_data/
+/submission/
+/results/
+*.py[cod]
+.venv/
+.idea/
+.vscode/
+*.log
+*.aux
+*.out
+*.synctex.gz
