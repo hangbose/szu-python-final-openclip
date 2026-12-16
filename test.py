@@ -35,6 +35,15 @@ class Test:
         self.model = CLIP()
         self.root = Path(__file__).resolve().parent
         self.project = self.root.parent
+        # Keep the teacher layout when present. The student release can use
+        # the local cache built by "python -m full_gallery --build" instead.
+        if (full_gallery and ((self.root / '.full_gallery/gallery.npz').is_file()
+                             or (self.root / 'full_gallery/data/embeddings.npz').is_file())
+                and not (self.project / 'datasets/sources.csv').exists()
+                and not (self.project / 'openclip_teacher/runs/current/gallery.npz').exists()):
+            from full_gallery.full_gallery import load_local_gallery
+            self.gallery, self.images, self.texts, self.image_root = load_local_gallery()
+            return
         with (self.root / 'demo_data/cases.json').open(encoding='utf-8') as f:
             self.demo = json.load(f)
         self.gallery = self.demo['gallery']
@@ -64,12 +73,15 @@ class Test:
 
     def image_to_text(self, image, top_k=1):
         scores = self.model.similarity(self.model.encode_image(image), self.texts)[0]
-        return self.results(scores, top_k)
+        return self.results(scores, top_k, need_image=False)
 
-    def results(self, scores, top_k):
+    def results(self, scores, top_k, *, need_image=True):
         results = []
         for index in self.model.rank(scores)[:top_k]:
             row = self.gallery[int(index)]
+            if need_image and 'archive_offset' in row:
+                from full_gallery.restore_images import restore
+                restore(row, offline=True)
             results.append(dict(score=float(scores[index]), article_id=row['article_id'],
                                 image=str(self.image_root / row['image']), caption=row['caption'],
                                 headline=row['headline'], url=row['url']))
@@ -114,6 +126,13 @@ class Test:
                 self.save(results, output / kind)
 
     def save(self, results, directory):
+        # Caption-only queries don't need the matched JPEG until export.
+        by_id = {r['article_id']: r for r in getattr(self, 'gallery', [])}
+        for result in results:
+            row = by_id.get(result.get('article_id'))
+            if row is not None and 'archive_offset' in row:
+                from full_gallery.restore_images import restore
+                restore(row, offline=True)
         base = directory
         suffix = 1
         while True:
@@ -158,7 +177,7 @@ def main():
     parser = argparse.ArgumentParser(description='Fine-tuned NumPy OpenCLIP image/text retrieval')
     parser.add_argument('--text', help='Any text query')
     parser.add_argument('--image', type=Path, help='Any local image query')
-    parser.add_argument('--full-gallery', action='store_true', help='Search 20000 candidates; restore datasets first')
+    parser.add_argument('--full-gallery', action='store_true', help='Search the 20,000-pair teacher or local gallery')
     parser.add_argument('--output', type=Path, help='Export retrieved images and captions')
     parser.add_argument('--interactive', action='store_true')
     parser.add_argument('--check', action='store_true', help='Run reference and ten-case numerical checks')

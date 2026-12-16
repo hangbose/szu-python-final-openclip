@@ -1,10 +1,7 @@
 __pycache__/
 .full_gallery/
 
-# Course assets and local report
-/openclip.npz
-/data.csv
-/demo_data/
+# The signed report, local exports and caches stay on this machine.
 /submission/
 /results/
 *.py[cod]
